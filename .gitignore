@@ -41,3 +41,37 @@ __screenshots__/
 .env
 .env.*
 !.env.example
+# ==========================================
+# C# / .NET
+# ==========================================
+bin/
+obj/
+.vs/
+TestResults/
+*.user
+*.suo
+*.rsuser
+
+# ==========================================
+# Jeeves Energy Collector
+# ==========================================
+collector.env
+collector.env.*
+!collector.env.example
+
+# ==========================================
+# SQLite databases
+# ==========================================
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ==========================================
+# Certificates and private keys
+# ==========================================
+*.pfx
+*.p12
+*.pem
+*.key

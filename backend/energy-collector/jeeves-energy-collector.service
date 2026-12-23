@@ -1,0 +1,9 @@
+[Unit]
+Description=Jeeves Hourly Energy Collector
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/drizzzle/jeeves-web/jeeves/services/energy-collector
+EnvironmentFile=/home/drizzzle/jeeves-data/energy/collector.env
+ExecStart=/home/drizzzle/.dotnet/dotnet /home/drizzzle/jeeves-web/jeeves/services/energy-collector/publish/Jeeves.EnergyCollector.dll --once
+TimeoutStartSec=90

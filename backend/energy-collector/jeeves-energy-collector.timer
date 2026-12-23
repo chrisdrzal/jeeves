@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect Jeeves energy reading hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=1min
+Unit=jeeves-energy-collector.service
+
+[Install]
+WantedBy=timers.target
