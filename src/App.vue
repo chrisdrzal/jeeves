@@ -15,7 +15,6 @@ import {
   Home,
   Lightbulb,
   Menu,
-  Plug,
   Shield,
   Sun,
   Thermometer,
@@ -74,7 +73,6 @@ onUnmounted(() => clearInterval(clockInterval))
 
 const navItems = [
   { label: 'Home', icon: Home },
-  { label: 'Smart Plugs/Switches', icon: Plug },
   { label: 'Indoor/Outdoor Climate', icon: Thermometer },
   { label: 'Lights', icon: Lightbulb },
   { label: 'Security', icon: Shield },

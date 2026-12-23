@@ -4,14 +4,6 @@ import { Lightbulb, Power } from 'lucide-vue-next'
 import { useHomeAssistantStore } from '@/stores/homeAssistant'
 
 const ha = useHomeAssistantStore()
-const supportedSwitches = new Set([
-  'christmas lights 1',
-  'christmas lights 2',
-  'christmas lights 3',
-  'listening room lamp 1',
-  'listening room lamp 2',
-  'office light - fan',
-])
 const roomRules = [
   { room: 'Master Bedroom', pattern: /master bedroom/i },
   { room: 'Guest Bedroom 1', pattern: /guest (?:bedroom|room) 1/i },
@@ -40,9 +32,7 @@ const lights = computed(() =>
   Object.values(ha.entities).filter((entity) => {
     const friendlyName = String(entity.attributes.friendly_name ?? '').trim()
     if (/christmas tree/i.test(friendlyName)) return false
-    if (entity.entity_id.startsWith('light.')) return true
-    return entity.entity_id.startsWith('switch.') &&
-      supportedSwitches.has(friendlyName.toLowerCase())
+    return entity.entity_id.startsWith('light.')
   }),
 )
 
@@ -136,7 +126,7 @@ async function toggleLight(entity: (typeof lights.value)[number]) {
     </p>
 
     <p v-if="ha.connected && lights.length === 0" class="text-sm text-slate-400">
-      No configured lights or supported switches were found.
+      No configured lights were found.
     </p>
 
     <div v-for="group in groupedLights" :key="group.room" class="space-y-3">

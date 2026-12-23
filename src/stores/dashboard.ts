@@ -7,7 +7,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const navItems = [
     { label: 'Home', active: true },
     { label: 'Lights' },
-    { label: 'Plugs' },
     { label: 'Climate' },
     { label: 'Security' },
     { label: 'Energy' },

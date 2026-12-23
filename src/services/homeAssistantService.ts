@@ -70,8 +70,8 @@ export async function connectHomeAssistant(
 
 export async function toggleHomeAssistantLight(entityId: string): Promise<void> {
   const domain = entityId.split('.')[0]
-  if (domain !== 'light' && domain !== 'switch') {
-    throw new Error('Only light and switch entities can be controlled here.')
+  if (domain !== 'light') {
+    throw new Error('Only light entities can be controlled here.')
   }
   if (!activeConnection?.connected) {
     throw new Error('Home Assistant is disconnected. Reconnect before controlling lights.')
