@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import HomeAssistantSensors from '@/components/HomeAssistantSensors.vue'
+import CalendarPlaceholder from '@/components/CalendarPlaceholder.vue'
 import LightsPanel from '@/components/LightsPanel.vue'
 import { useHomeAssistantStore } from '@/stores/homeAssistant'
 import { hasSavedHomeAssistantAuth } from '@/services/homeAssistantService'
@@ -291,6 +292,10 @@ const chartOption = computed(() => ({
               </div>
             </div>
             <HomeAssistantSensors />
+          </section>
+          <section v-else-if="activeNavItem === 'Home'" class="space-y-6">
+            <h1 class="text-2xl font-semibold text-slate-100">Home</h1>
+            <CalendarPlaceholder />
           </section>
           <h1 v-else class="text-2xl font-semibold text-slate-100">{{ activeNavItem }}</h1>
         </main>
