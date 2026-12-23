@@ -75,3 +75,4 @@ collector.env.*
 *.p12
 *.pem
 *.key
+backend/energy-collector/publish/
