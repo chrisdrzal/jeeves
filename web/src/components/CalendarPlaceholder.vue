@@ -1,63 +1,142 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { CalendarDays, Clock, MapPin } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { CalendarDays, Clock, MapPin, RefreshCw } from 'lucide-vue-next'
+import { useHomeAssistantStore } from '@/stores/homeAssistant'
+import type { HomeAssistantCalendarEvent } from '@/services/homeAssistantService'
 
-const sampleAppointments = [
-  {
-    dayOffset: 0,
-    time: '10:30 AM',
-    title: 'DEMO — Coffee with Jamie Example',
-    location: 'The Fictional Corner Cafe',
-  },
-  {
-    dayOffset: 1,
-    time: 'All day',
-    title: 'DEMO — Day off (sample event)',
-    location: '',
-  },
-  {
-    dayOffset: 3,
-    time: '2:00 PM',
-    title: 'DEMO — Project check-in',
-    location: 'Imaginary Meeting Room',
-  },
-  {
-    dayOffset: 5,
-    time: '9:15 AM',
-    title: 'DEMO — Dentist appointment',
-    location: 'Sample Smile Dental',
-  },
-  {
-    dayOffset: 6,
-    time: '6:00 PM',
-    title: 'DEMO — Dinner with the Example family',
-    location: '123 Pretend Street',
-  },
-]
+type Appointment = HomeAssistantCalendarEvent & {
+  key: string
+  time: string
+  calendarName: string
+}
 
+const ha = useHomeAssistantStore()
 const today = ref(new Date())
+const appointments = ref<Appointment[]>([])
+const loading = ref(false)
+const calendarError = ref('')
+const calendarIds = computed(() =>
+  Object.keys(ha.entities).filter((entityId) => entityId.startsWith('calendar.')),
+)
+const calendarQueryKey = computed(() => `${ha.connected}|${calendarIds.value.join(',')}`)
+
 const calendarDays = computed(() =>
   Array.from({ length: 7 }, (_, dayOffset) => {
     const date = new Date(today.value)
     date.setHours(0, 0, 0, 0)
     date.setDate(date.getDate() + dayOffset)
+    const dateKey = formatDate(date)
 
     return {
       date,
-      appointments: sampleAppointments.filter((appointment) => appointment.dayOffset === dayOffset),
+      appointments: appointments.value.filter(
+        (appointment) => formatDate(parseCalendarDate(appointment.start)) === dateKey,
+      ),
     }
   }),
 )
 
-let dateRefreshInterval: ReturnType<typeof setInterval>
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function formatDate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function formatLocalDateTime(date: Date): string {
+  return `${formatDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+function parseCalendarDate(value: string): Date {
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (dateOnly) {
+    return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+  }
+
+  return new Date(value.replace(' ', 'T'))
+}
+
+function formatAppointmentTime(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return 'All day'
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(parseCalendarDate(value))
+}
+
+function calendarName(entityId: string): string {
+  return String(ha.entities[entityId]?.attributes.friendly_name ?? entityId)
+}
+
+let refreshInterval: ReturnType<typeof setInterval>
+let requestId = 0
+
+async function refreshCalendar(): Promise<void> {
+  today.value = new Date()
+  const thisRequest = ++requestId
+
+  if (!ha.connected || calendarIds.value.length === 0) {
+    appointments.value = []
+    calendarError.value = ''
+    loading.value = false
+    return
+  }
+
+  const start = new Date(today.value)
+  start.setHours(0, 0, 0, 0)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 7)
+
+  loading.value = true
+  calendarError.value = ''
+
+  try {
+    const eventsByCalendar = await ha.getCalendarEvents(
+      calendarIds.value,
+      formatLocalDateTime(start),
+      formatLocalDateTime(end),
+    )
+    if (thisRequest !== requestId) return
+
+    appointments.value = Object.entries(eventsByCalendar).flatMap(([entityId, events]) =>
+      events.map((event) => ({
+        ...event,
+        key: `${entityId}-${event.start}-${event.summary}`,
+        time: formatAppointmentTime(event.start),
+        calendarName: calendarName(entityId),
+      })),
+    )
+  } catch (cause) {
+    if (thisRequest !== requestId) return
+    calendarError.value = cause instanceof Error
+      ? cause.message
+      : `Could not load calendar events (${String(cause)})`
+    appointments.value = []
+  } finally {
+    if (thisRequest === requestId) {
+      loading.value = false
+    }
+  }
+}
+
+watch(calendarQueryKey, () => {
+  void refreshCalendar()
+}, { immediate: true })
 
 onMounted(() => {
-  dateRefreshInterval = setInterval(() => {
-    today.value = new Date()
-  }, 60_000)
+  refreshInterval = setInterval(() => {
+    void refreshCalendar()
+  }, 5 * 60_000)
 })
 
-onUnmounted(() => clearInterval(dateRefreshInterval))
+onUnmounted(() => {
+  clearInterval(refreshInterval)
+  requestId += 1
+})
 </script>
 
 <template>
@@ -75,16 +154,48 @@ onUnmounted(() => clearInterval(dateRefreshInterval))
             <h2 id="calendar-placeholder-title" class="text-xl font-semibold text-slate-100 sm:text-2xl">
               Upcoming appointments
             </h2>
-            <p class="mt-1 text-sm text-slate-400">Today and the next six days</p>
+            <p class="mt-1 text-sm text-slate-400">
+              Today and the next six days
+              <span v-if="ha.connected" class="text-emerald-400">· Home Assistant connected</span>
+              <span v-else class="text-amber-300">· Home Assistant disconnected</span>
+            </p>
           </div>
         </div>
-        <span class="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-bold tracking-wide text-amber-200">
-          UNDER CONSTRUCTION — DEMO DATA
-        </span>
+        <div class="flex items-center gap-3">
+          <span class="rounded-full border border-sky-400/40 bg-sky-400/10 px-3 py-1.5 text-xs font-bold tracking-wide text-sky-200">
+            HOME ASSISTANT · READ ONLY
+          </span>
+          <button
+            type="button"
+            class="rounded-lg border border-slate-600/70 bg-slate-800/70 p-2 text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="!ha.connected || loading || calendarIds.length === 0"
+            aria-label="Refresh calendar events"
+            @click="refreshCalendar"
+          >
+            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
+          </button>
+        </div>
       </div>
-
-      <p class="mt-5 rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-3 text-sm font-medium leading-relaxed text-sky-100">
-        TODO: Set up Google Calendar access through Home Assistant, authorize my Google account, and connect Jeeves to the calendar entities.
+      <p v-if="calendarError || ha.error" role="alert" class="mt-4 text-sm text-rose-300">
+        {{ calendarError || ha.error }}
+      </p>
+      <div v-else-if="!ha.connected" class="mt-4">
+        <p class="text-sm text-slate-400">Connect Home Assistant to load your calendar events.</p>
+        <button
+          v-if="!ha.started"
+          type="button"
+          class="mt-3 rounded-lg border border-sky-500/50 bg-sky-500/20 px-4 py-2 text-sm font-medium text-sky-100 disabled:opacity-50"
+          :disabled="ha.connecting"
+          @click="ha.connect()"
+        >
+          {{ ha.connecting ? 'Connecting…' : 'Connect Home Assistant' }}
+        </button>
+      </div>
+      <p v-else-if="calendarIds.length === 0" class="mt-4 text-sm text-slate-400">
+        No calendar entities were found in Home Assistant. Check the Google Calendar integration in Home Assistant.
+      </p>
+      <p v-else-if="loading" class="mt-4 text-sm text-slate-400">
+        Loading calendar events…
       </p>
     </div>
 
@@ -110,7 +221,7 @@ onUnmounted(() => clearInterval(dateRefreshInterval))
         <div v-if="day.appointments.length" class="mt-3 space-y-2">
           <div
             v-for="appointment in day.appointments"
-            :key="`${appointment.dayOffset}-${appointment.title}`"
+            :key="appointment.key"
             class="rounded-xl border border-sky-400/20 bg-sky-500/[0.08] p-2.5"
           >
             <div class="flex items-center gap-1.5 text-xs font-semibold text-sky-200">
@@ -118,15 +229,18 @@ onUnmounted(() => clearInterval(dateRefreshInterval))
               <span>{{ appointment.time }}</span>
             </div>
             <p class="mt-1.5 text-sm font-medium leading-snug text-slate-100">
-              {{ appointment.title }}
+              {{ appointment.summary }}
             </p>
             <div v-if="appointment.location" class="mt-1.5 flex items-start gap-1 text-xs leading-snug text-slate-400">
               <MapPin class="mt-0.5 h-3 w-3 shrink-0" />
               <span>{{ appointment.location }}</span>
             </div>
+            <p class="mt-1.5 text-xs text-slate-500">{{ appointment.calendarName }}</p>
           </div>
         </div>
-        <p v-else class="mt-3 text-sm text-slate-500">No appointments</p>
+        <p v-else class="mt-3 text-sm text-slate-500">
+          {{ loading ? 'Loading…' : 'No appointments' }}
+        </p>
       </article>
     </div>
   </section>

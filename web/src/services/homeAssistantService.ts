@@ -79,3 +79,51 @@ export async function toggleHomeAssistantLight(entityId: string): Promise<void> 
 
   await callService(activeConnection, domain, 'toggle', { entity_id: entityId })
 }
+
+export type HomeAssistantCalendarEvent = {
+  summary: string
+  description?: string
+  start: string
+  end: string
+  location?: string
+}
+
+type CalendarEventsResponse = {
+  response?: Record<string, { events?: HomeAssistantCalendarEvent[] }>
+}
+
+export async function getHomeAssistantCalendarEvents(
+  entityIds: string[],
+  startDateTime: string,
+  endDateTime: string,
+): Promise<Record<string, HomeAssistantCalendarEvent[]>> {
+  if (!activeConnection?.connected) {
+    throw new Error('Home Assistant is disconnected. Reconnect before loading calendar events.')
+  }
+  if (entityIds.length === 0) {
+    return {}
+  }
+
+  const result = await activeConnection.sendMessagePromise<CalendarEventsResponse>({
+    type: 'call_service',
+    domain: 'calendar',
+    service: 'get_events',
+    target: { entity_id: entityIds },
+    service_data: {
+      start_date_time: startDateTime,
+      end_date_time: endDateTime,
+    },
+    return_response: true,
+  })
+
+  if (!result.response) {
+    throw new Error('Home Assistant returned no calendar event data.')
+  }
+
+  return Object.fromEntries(
+    Object.entries(result.response).map(([entityId, calendar]) => [
+      entityId,
+      calendar.events ?? [],
+    ]),
+  )
+}

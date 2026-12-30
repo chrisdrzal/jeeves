@@ -3,7 +3,9 @@ import { ref, shallowRef } from 'vue'
 import type { HassEntities } from 'home-assistant-js-websocket'
 import {
   connectHomeAssistant,
+  getHomeAssistantCalendarEvents,
   toggleHomeAssistantLight,
+  type HomeAssistantCalendarEvent,
 } from '@/services/homeAssistantService'
 
 export const useHomeAssistantStore = defineStore('homeAssistant', () => {
@@ -43,5 +45,22 @@ export const useHomeAssistantStore = defineStore('homeAssistant', () => {
     await toggleHomeAssistantLight(entityId)
   }
 
-  return { entities, connected, connecting, started, error, connect, toggleLight }
+  async function getCalendarEvents(
+    entityIds: string[],
+    startDateTime: string,
+    endDateTime: string,
+  ): Promise<Record<string, HomeAssistantCalendarEvent[]>> {
+    return getHomeAssistantCalendarEvents(entityIds, startDateTime, endDateTime)
+  }
+
+  return {
+    entities,
+    connected,
+    connecting,
+    started,
+    error,
+    connect,
+    toggleLight,
+    getCalendarEvents,
+  }
 })
