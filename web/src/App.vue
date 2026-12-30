@@ -31,7 +31,7 @@ use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer
 
 const store = useDashboardStore()
 const ha = useHomeAssistantStore()
-const activeNavItem = ref('Indoor/Outdoor Climate')
+const activeNavItem = ref('Home')
 const now = ref(new Date())
 const currentDate = computed(() =>
   new Intl.DateTimeFormat(undefined, {
